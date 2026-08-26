@@ -1,0 +1,30 @@
+# CPU-only PyTorch build — on Windows the default PyPI wheel can fail to load
+# (torch_python.dll error) because it expects CUDA-related DLLs that aren't
+# present on a machine with no NVIDIA GPU/driver. This index serves a wheel
+# built specifically for CPU-only use, which avoids that failure.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+
+# API server
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7
+
+# Data
+pandas>=2.2
+numpy>=1.26
+
+# Task 1 — crawler + search (same libraries as Task1_Crawler_and_Search.ipynb)
+curl_cffi>=0.7
+beautifulsoup4>=4.12
+lxml>=5.2
+whoosh>=2.7
+
+# Task 2 — clustering (same libraries as Task2_Kmeans.ipynb)
+ddgs>=5.0
+requests>=2.32
+sentence-transformers>=3.0
+bertopic>=0.16
+umap-learn>=0.5
+hdbscan>=0.8
+scikit-learn>=1.4
