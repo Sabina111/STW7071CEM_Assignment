@@ -26,6 +26,12 @@ export interface Publication {
    * may omit it entirely — the UI degrades gracefully (relevance/newest sort still work).
    */
   citations?: number;
+  /**
+   * Cosine similarity to the current search query (0..1), set by
+   * lib/search/engine.ts when ranking mock-mode results. Undefined for a
+   * browse-all (empty query) listing, or when a live backend doesn't supply one.
+   */
+  relevanceScore?: number;
 }
 
 export interface AuthorProfile extends Author {

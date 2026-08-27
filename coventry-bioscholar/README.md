@@ -23,14 +23,17 @@ Then open http://localhost:3000.
 
 ## How the data works
 
-- **Search** (`lib/mockData.ts`) — the real 88-publication corpus crawled from PurePortal
-  (`coventry_publications_complete.csv`), embedded directly in the app and searched with a substring filter
-  server-side.
+- **Search** (`lib/mockData.ts` + `lib/search/engine.ts`) — the real 88-publication corpus crawled from
+  PurePortal (`coventry_publications_complete.csv`), ranked by real **TF-IDF + cosine similarity** against
+  the query (title text weighted ~2x, approximating the title `field_boost=2.0` in the real Whoosh schema in
+  `Task1_Crawler_and_Search.ipynb`) — not a substring filter or a fixed order. Each result's cosine similarity
+  score is shown next to it in the UI when a query is active. Empty query = browse all 88, unranked.
 - **Clustering** (`lib/clustering/`) — the real 217-article news corpus (`news_titles_raw.csv`), with a
-  from-scratch client-side implementation of the full pipeline: preprocessing → TF-IDF → K-Means (k=3,
-  cosine-equivalent distance) → cosine similarity to category centroids. Runs entirely in the browser; see
-  `lib/clustering/engine.ts` for the orchestration and `tfidf.ts` / `kmeans.ts` / `pca.ts` / `preprocess.ts`
-  for the building blocks.
+  from-scratch client-side implementation of the full pipeline: preprocessing → TF-IDF → K-Means (k=6,
+  over-clustered and majority-vote-mapped onto the 3 categories — k=3 let Entertainment collide with
+  Politics, the same failure `Task2_Kmeans.ipynb` documents for its own Politics/Economics collision) →
+  cosine similarity to category centroids. Runs entirely in the browser; see `lib/clustering/engine.ts` for
+  the orchestration and `tfidf.ts` / `kmeans.ts` / `pca.ts` / `preprocess.ts` for the building blocks.
 
 `lib/api.ts` does have a `NEXT_PUBLIC_USE_MOCK_DATA=false` code path that would call out to an external
 search API at `NEXT_PUBLIC_API_URL` if one existed — that's just an interface contract left in place, not an
@@ -60,15 +63,17 @@ app/
 components/                 Navbar, SearchBar, SearchFilters, PublicationResult/List,
                              ClusterClassifier, EmptyState, LoadingSkeleton, ProfileCard
 lib/
-  types.ts                  Author, Publication, ClusterPrediction, etc.
-  api.ts                    Search data layer (real embedded corpus; unused live-backend code path)
+  types.ts                  Author, Publication (incl. relevanceScore), ClusterPrediction, etc.
+  api.ts                    Search data layer (real embedded corpus + cosine ranking; unused live-backend code path)
   mockData.ts                real 88-publication corpus (from coventry_publications_complete.csv)
   storage.ts                 localStorage helpers for saved publications / recent searches / classifications
   utils.ts                   slugify, formatNumber, truncate, cn
+  search/
+    engine.ts                 TF-IDF + cosine similarity ranking over the 88 publications (title-weighted)
   clustering/
     engine.ts                 orchestrates the client-side TF-IDF + K-Means + cosine similarity pipeline
     corpus.ts                  real 217-article news corpus (from news_titles_raw.csv)
-    tfidf.ts, kmeans.ts, pca.ts, preprocess.ts   the engine's building blocks
+    tfidf.ts, kmeans.ts, pca.ts, preprocess.ts   the engine's building blocks (shared by search/engine.ts too)
 ```
 
 ## Notes

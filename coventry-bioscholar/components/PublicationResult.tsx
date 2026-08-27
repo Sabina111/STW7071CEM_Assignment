@@ -49,6 +49,15 @@ export default function PublicationResult({ publication }: { publication: Public
         {' — '}
         {publication.year || 'n.d.'} &middot; {publication.type}
         {publication.journal ? <> &middot; {publication.journal}</> : null}
+        {typeof publication.relevanceScore === 'number' && (
+          <>
+            {' '}
+            &middot;{' '}
+            <span className="text-deep-blue" title="Cosine similarity between your query and this publication">
+              relevance {publication.relevanceScore.toFixed(3)}
+            </span>
+          </>
+        )}
       </p>
 
       {publication.abstract && (

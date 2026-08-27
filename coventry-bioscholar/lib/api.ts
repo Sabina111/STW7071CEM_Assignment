@@ -4,16 +4,19 @@
  * NEXT_PUBLIC_USE_MOCK_DATA=true (default)  -> serve lib/mockData.ts locally, no network calls.
  * NEXT_PUBLIC_USE_MOCK_DATA=false           -> call NEXT_PUBLIC_API_URL (the Python backend).
  *
- * The frontend does not implement search ranking or document clustering itself —
- * in "live" mode it only calls out to the backend and normalises the response
- * shape via normalizePublication() (see lib/normalize.ts), which also tolerates
- * the raw crawler CSV shape (semicolon-joined `authors` string, `url`,
- * `author_profile_urls`, a generic `type` of "Research output:") so this layer
- * keeps working even if the backend echoes crawler rows more or less as-is.
+ * In mock mode, relevance ranking is real TF-IDF + cosine similarity (see
+ * lib/search/engine.ts) — not a substring filter or a hard-coded order. In
+ * "live" mode this layer only calls out to the backend and normalises the
+ * response shape via normalizePublication() (see lib/normalize.ts), which
+ * also tolerates the raw crawler CSV shape (semicolon-joined `authors`
+ * string, `url`, `author_profile_urls`, a generic `type` of
+ * "Research output:") so this layer keeps working even if the backend
+ * echoes crawler rows more or less as-is.
  */
-import { MOCK_PUBLICATIONS } from './mockData';
 import { normalizePublication } from './normalize';
+import { searchWithCosine } from './search/engine';
 import type { AuthorProfile, ClusterPrediction, Publication, SearchFilters, SearchResponse } from './types';
+import { MOCK_PUBLICATIONS } from './mockData';
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_DATA !== 'false';
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
@@ -23,48 +26,29 @@ function delay<T>(value: T, ms = MOCK_LATENCY_MS): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), ms));
 }
 
-function matchesQuery(pub: Publication, q: string): boolean {
-  if (!q) return true;
-  const needle = q.toLowerCase();
-  const haystack = [
-    pub.title,
-    pub.abstract || '',
-    pub.journal || '',
-    pub.authors.map((a) => a.name).join(' '),
-    (pub.keywords || []).join(' '),
-  ]
-    .join(' ')
-    .toLowerCase();
-  return haystack.includes(needle);
-}
-
-function applyFilters(results: Publication[], query: string, filters: SearchFilters): Publication[] {
-  let out = results.filter((p) => matchesQuery(p, query));
-
-  if (filters.year) {
-    const from = Number(filters.year);
-    if (Number.isFinite(from)) out = out.filter((p) => p.year >= from);
-  }
-  if (filters.type && filters.type !== 'all') {
-    out = out.filter((p) => p.type === filters.type);
-  }
-
-  const sort = filters.sort || 'relevance';
-  if (sort === 'newest') {
-    out = [...out].sort((a, b) => b.year - a.year);
-  } else if (sort === 'cited') {
-    out = [...out].sort((a, b) => (b.citations || 0) - (a.citations || 0));
-  }
-  // 'relevance' keeps natural corpus order for the mock set — a real backend
-  // is expected to already return results ranked by relevance.
-
-  return out;
-}
-
 export async function searchPublications(query: string, filters: SearchFilters = {}): Promise<SearchResponse> {
   if (USE_MOCK) {
-    const results = applyFilters(MOCK_PUBLICATIONS, query.trim(), filters);
-    return delay({ query, total: results.length, results });
+    // Ranked by cosine similarity to the query (descending) when a query is
+    // present; browse-all (natural corpus order) when it's empty.
+    let out = searchWithCosine(query);
+
+    if (filters.year) {
+      const from = Number(filters.year);
+      if (Number.isFinite(from)) out = out.filter((p) => p.year >= from);
+    }
+    if (filters.type && filters.type !== 'all') {
+      out = out.filter((p) => p.type === filters.type);
+    }
+
+    const sort = filters.sort || 'relevance';
+    if (sort === 'newest') {
+      out = [...out].sort((a, b) => b.year - a.year);
+    } else if (sort === 'cited') {
+      out = [...out].sort((a, b) => (b.citations || 0) - (a.citations || 0));
+    }
+    // 'relevance': already sorted by cosine similarity above.
+
+    return delay({ query, total: out.length, results: out });
   }
 
   const params = new URLSearchParams();
